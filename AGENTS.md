@@ -6,8 +6,8 @@
 - It uses TypeScript, React Navigation, Redux Toolkit, NativeWind, and Supabase.
 - Redux includes offline-first persistence and sync middleware.
 - npm is the package manager. `package-lock.json` is tracked.
+- This file is the source of truth for agent guidance.
 - Treat `package.json` scripts as the source of truth for commands.
-- Some older command notes in `CLAUDE.md` are outdated.
 
 ## Layout
 
@@ -27,6 +27,37 @@
 - `e2e/` contains Playwright web tests. Configuration is in `playwright.config.ts`.
 - Native `ios/` and `android/` folders are not tracked.
 
+## Architecture
+
+- The app is offline-first. User actions update Redux right away and are saved to AsyncStorage.
+- `redux/syncMiddleware.ts` pushes those changes to the backend in the background.
+- Failed syncs are queued with `addToPendingSync` (`utils/storage.ts`) for later retry.
+- Foreign-key retries use exponential backoff (500 ms, 1 s, 2 s).
+- Redux slices are in `redux/slices/`: challenges, participants, checkins, profile, badges, and chat.
+- Slices load saved data on app start through async thunks such as `loadChallengesFromStorage`.
+- AsyncStorage keys are defined in `utils/storage.ts`. Reuse them; do not invent new key strings.
+- `App.tsx` nests providers: `GestureHandlerRootView` > Redux `Provider` > `ThemeProvider` > `AuthProvider` > `MembershipProvider` > `AIConsentProvider`.
+- Theme colors and light/dark mode come from `theme/ThemeContext.tsx`.
+- Follow `docs/DESIGN_GUIDE.md` for typography, color, motion, and component patterns.
+- Chat uses Supabase realtime (`postgres_changes`) with a polling fallback.
+- Deep links are configured in `navigation/linking.ts`.
+
+## Key files
+
+- `lib/supabase.ts`: Supabase client. `config/api.ts`: API and Supabase config.
+- `utils/storage.ts`: AsyncStorage keys, load/save helpers, `clearUserData()`.
+- `utils/dateUtils.ts`: dates and challenge status. `utils/streakUtils.ts`: streaks.
+- `utils/notifications.ts`: notification scheduling and permissions.
+- `utils/imageUpload.ts`: Supabase Storage image upload and delete.
+- `utils/chatUtils.ts`: read receipts, message grouping, date separators.
+- `utils/pendingInvite.ts`: in-memory invites for unauthenticated deep links.
+
+## Adding features
+
+- New screen: add it under `screens/`, register it in `navigation/RootNavigator.tsx`, and add it to `RootStackParamList` in `types/index.ts`.
+- New Redux state: add a slice in `redux/slices/`, register it in the store, and add synced actions to `redux/syncMiddleware.ts`.
+- New API endpoint: it belongs in the separate backend repository. Keep request and response shapes compatible.
+
 ## Install and Run
 
 - Install documented dependencies with `npm install`.
@@ -37,16 +68,12 @@
 - Start the web app with `npm run web`.
 - Build the web export with `npm run build:web`.
 - Do not use Expo Go.
-- Use `npx expo prebuild --clean` only when needed.
-- It is acceptable only while native folders remain untracked.
-- Never overwrite committed native folders.
+- Run `npx expo prebuild --clean` only when needed, and never to overwrite committed native folders.
 
 ## Checks
 
 - Type-check with `npm run typecheck`.
-- Run Jest with `npm test`.
-- Run Jest serially for CI with `npm run test:ci`.
-- Run Jest in watch mode with `npm run test:watch`.
+- Run Jest with `npm test` (`npm run test:ci` runs serially, `npm run test:watch` watches).
 - Run Playwright web tests with `npm run test:e2e`.
 - The E2E script exports web with placeholder environment values before Playwright.
 - Check the web bundle with `npm run export:ci:web`.
