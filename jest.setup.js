@@ -42,6 +42,7 @@ jest.mock('expo-constants', () => ({
 // Mock expo-crypto
 jest.mock('expo-crypto', () => ({
   randomUUID: jest.fn(() => 'test-uuid-1234'),
+  getRandomBytes: jest.fn(byteCount => new Uint8Array(require('crypto').randomBytes(byteCount))),
 }));
 
 // Mock expo-notifications
