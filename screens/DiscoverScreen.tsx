@@ -52,6 +52,7 @@ import { addParticipant, importParticipant, fetchParticipantsFromServer } from '
 import { useAuth } from '../context/AuthContext';
 import { RootStackParamList, Challenge, ChallengeParticipant } from '../types';
 import { getToday, getChallengeEndDate, formatDate } from '../utils/dateUtils';
+import { generateInviteCode } from '../utils/inviteCodes';
 import Toggle from '../components/Toggle';
 import HeaderChatButton from '../components/ui/HeaderChatButton';
 import PublicChallengeCard from '../components/challenge/PublicChallengeCard';
@@ -356,10 +357,6 @@ export default function DiscoverScreen() {
     if (parsed > 0) {
       setEndDate(getChallengeEndDate(startDate, parsed));
     }
-  };
-
-  const generateInviteCode = () => {
-    return Math.random().toString(36).substring(2, 8).toUpperCase();
   };
 
   const generateDraft = () => {
@@ -1735,7 +1732,6 @@ export default function DiscoverScreen() {
           accessibilityLabel="Challenge invite code"
           placeholderTextColor={colors.textTertiary}
           autoCapitalize="characters"
-          maxLength={6}
         />
 
         <TouchableOpacity

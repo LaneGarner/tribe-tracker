@@ -97,6 +97,13 @@ const challengesSlice = createSlice({
         saveChallenges(state.data);
       }
     },
+    setChallengeInviteCode: (state, action: PayloadAction<{ id: string; inviteCode: string }>) => {
+      const challenge = state.data.find(c => c.id === action.payload.id);
+      if (challenge && challenge.inviteCode !== action.payload.inviteCode) {
+        challenge.inviteCode = action.payload.inviteCode;
+        saveChallenges(state.data);
+      }
+    },
     deleteChallenge: (state, action: PayloadAction<string>) => {
       state.data = state.data.filter(c => c.id !== action.payload);
       saveChallenges(state.data);
@@ -174,6 +181,7 @@ export const {
   addChallenge,
   importChallenge,
   updateChallenge,
+  setChallengeInviteCode,
   deleteChallenge,
   reorderChallenges,
   setLoading,

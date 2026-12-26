@@ -1,9 +1,11 @@
-import { Middleware, UnknownAction } from '@reduxjs/toolkit';
+import { Middleware, MiddlewareAPI, UnknownAction } from '@reduxjs/toolkit';
 import { API_URL } from '../config/api';
 import { Challenge, ChallengeParticipant, HabitCheckin, UserProfile, UserBadge, ChatMessage, BlockedUser } from '../types';
 import { addToPendingSync, clearCoachInsights, PendingSyncItem } from '../utils/storage';
 import { evaluateNewBadges } from '../utils/badgeEvaluator';
 import { addEarnedBadge } from './slices/badgesSlice';
+import { setChallengeInviteCode } from './slices/challengesSlice';
+import { readStoredInviteCode } from '../utils/inviteCodes';
 
 // Type guard for actions with payload
 interface ActionWithPayload<T = unknown> extends UnknownAction {
@@ -29,14 +31,14 @@ async function pushToServer(
   method: 'POST' | 'PUT' | 'DELETE' = 'POST',
   retryCount: number = 0,
   maxRetries: number = 3
-): Promise<void> {
+): Promise<Response | undefined> {
   if (!API_URL) {
     console.warn('[Sync] API_URL not configured, skipping sync');
-    return;
+    return undefined;
   }
   if (!authToken) {
     console.warn('[Sync] No auth token, skipping sync');
-    return;
+    return undefined;
   }
 
   try {
@@ -65,6 +67,7 @@ async function pushToServer(
     }
 
     console.log(`[Sync] Successfully synced ${method} ${endpoint}`);
+    return response;
   } catch (err) {
     console.error(`[Sync] Failed to sync to ${endpoint}:`, err);
     // Queue for later sync
@@ -75,6 +78,22 @@ async function pushToServer(
       timestamp: new Date().toISOString(),
     };
     await addToPendingSync(syncItem);
+    return undefined;
+  }
+}
+
+async function adoptStoredInviteCode(
+  store: MiddlewareAPI,
+  challengeId: string,
+  response: Response | undefined
+): Promise<void> {
+  if (!response) return;
+  const storedCode = await readStoredInviteCode(response, challengeId);
+  if (!storedCode) return;
+  const local = (store.getState() as { challenges: { data: Challenge[] } }).challenges.data
+    .find(c => c.id === challengeId);
+  if (local && local.inviteCode !== storedCode) {
+    store.dispatch(setChallengeInviteCode({ id: challengeId, inviteCode: storedCode }));
   }
 }
 
@@ -159,20 +178,22 @@ export const syncMiddleware: Middleware = store => next => unknownAction => {
         // Challenge actions
         if (action.type === 'challenges/addChallenge') {
           const challenge = action.payload as Challenge;
-          await pushToServer('challenges', {
+          const response = await pushToServer('challenges', {
             challenge: {
               ...challenge,
               updated_at: new Date().toISOString(),
             },
           });
+          await adoptStoredInviteCode(store, challenge.id, response);
         } else if (action.type === 'challenges/updateChallenge') {
           const challenge = action.payload as Challenge;
-          await pushToServer(`challenges?id=${challenge.id}`, {
+          const response = await pushToServer(`challenges?id=${challenge.id}`, {
             challenge: {
               ...challenge,
               updated_at: new Date().toISOString(),
             },
           }, 'PUT');
+          await adoptStoredInviteCode(store, challenge.id, response);
         } else if (action.type === 'challenges/deleteChallenge') {
           const challengeId = action.payload as string;
           await pushToServer(`challenges?id=${challengeId}`, {}, 'DELETE');

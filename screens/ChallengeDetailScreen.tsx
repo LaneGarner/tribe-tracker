@@ -18,7 +18,8 @@ import { useSelector, useDispatch } from 'react-redux';
 import * as Crypto from 'expo-crypto';
 import { ThemeContext, getColors } from '../theme/ThemeContext';
 import { RootState, AppDispatch } from '../redux/store';
-import { deleteChallenge, updateChallenge } from '../redux/slices/challengesSlice';
+import { deleteChallenge, setChallengeInviteCode, updateChallenge } from '../redux/slices/challengesSlice';
+import { generateInviteCode, readStoredInviteCode } from '../utils/inviteCodes';
 import { API_URL, isBackendConfigured } from '../config/api';
 import { addParticipant, importParticipant, removeParticipant, updateParticipant, makeSelectParticipantsByChallengeId, fetchParticipantsFromServer } from '../redux/slices/participantsSlice';
 import { useAuth } from '../context/AuthContext';
@@ -88,7 +89,7 @@ export default function ChallengeDetailScreen() {
 
       // Generate an invite code if the challenge doesn't have one
       if (!inviteCode) {
-        inviteCode = Crypto.randomUUID().slice(0, 8);
+        inviteCode = generateInviteCode();
         dispatch(updateChallenge({ ...challenge, inviteCode }));
       }
 
@@ -106,15 +107,23 @@ export default function ChallengeDetailScreen() {
           });
 
           // If PUT failed (challenge doesn't exist on backend yet), try POST
-          if (!putRes.ok) {
-            await fetch(`${API_URL}/api/challenges`, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${session.access_token}`,
-              },
-              body: JSON.stringify({ challenge: challengePayload }),
-            });
+          const syncRes = putRes.ok
+            ? putRes
+            : await fetch(`${API_URL}/api/challenges`, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${session.access_token}`,
+                },
+                body: JSON.stringify({ challenge: challengePayload }),
+              });
+
+          if (syncRes.ok) {
+            const storedCode = await readStoredInviteCode(syncRes, challenge.id);
+            if (storedCode && storedCode !== inviteCode) {
+              inviteCode = storedCode;
+              dispatch(setChallengeInviteCode({ id: challenge.id, inviteCode: storedCode }));
+            }
           }
         } catch (syncErr) {
           console.error('[handleShare] Failed to sync challenge:', syncErr);

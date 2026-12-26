@@ -296,6 +296,48 @@ describe('syncMiddleware', () => {
       expect(url).toBe(`${API}/api/challenges?id=c1`);
       expect(options.method).toBe('DELETE');
     });
+
+    it('adopts the stored invite code from a create response without syncing again', async () => {
+      mockFetchOk({ challenge: { id: 'c1', inviteCode: 'SERVER' } });
+
+      store.dispatch({ type: 'challenges/addChallenge', payload: makeChallenge({ inviteCode: 'LOCAL2' }) });
+      await flushAsync();
+      await flushAsync();
+
+      expect(store.getState().challenges.data[0].inviteCode).toBe('SERVER');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('adopts the stored invite code from an update response', async () => {
+      mockFetchOk({});
+      store.dispatch({ type: 'challenges/addChallenge', payload: makeChallenge({ inviteCode: 'OLD234' }) });
+      await flushAsync();
+      (global.fetch as jest.Mock).mockClear();
+      mockFetchOk({ challenge: { id: 'c1', inviteCode: 'NEW234' } });
+
+      store.dispatch({ type: 'challenges/updateChallenge', payload: makeChallenge({ inviteCode: 'OLD234' }) });
+      await flushAsync();
+      await flushAsync();
+
+      expect(store.getState().challenges.data[0].inviteCode).toBe('NEW234');
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the local invite code when the response body is empty or unparseable', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce({
+        ok: true,
+        status: 204,
+        json: () => Promise.reject(new SyntaxError('Unexpected end of JSON input')),
+        text: () => Promise.resolve(''),
+      });
+
+      store.dispatch({ type: 'challenges/addChallenge', payload: makeChallenge({ inviteCode: 'LOCAL2' }) });
+      await flushAsync();
+      await flushAsync();
+
+      expect(store.getState().challenges.data[0].inviteCode).toBe('LOCAL2');
+      expect(addToPendingSync).not.toHaveBeenCalled();
+    });
   });
 
   // ── 4. Participant sync actions ─────────────────────────────────────────
